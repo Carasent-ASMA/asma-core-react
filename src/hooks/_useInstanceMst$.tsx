@@ -1,5 +1,14 @@
 import { useEffect, useState } from 'react'
-import { onSnapshot, type IStateTreeNode, type IDisposer, isStateTreeNode, applySnapshot } from 'mobx-state-tree'
+import {
+    onSnapshot,
+    type IStateTreeNode,
+    type IDisposer,
+    isStateTreeNode,
+    applySnapshot,
+    destroy,
+    isAlive,
+    isRoot,
+} from 'mobx-state-tree'
 
 type MakeInspectable = (store: IStateTreeNode) => void
 type MakeInspectableModule = {
@@ -14,6 +23,10 @@ type MakeInspectableModule = {
  * @var do_not_persist ?bool should not be persisted to indexedDB default false
  * @var unique_index required string if you need to have multiple instances of the same store with different data
  * @var initFn should return the MST store
+ *
+ * @important
+ *      the hook owns the store: initFn must create a new store, never return a shared one, because
+ *      the store is destroyed after the component unmounts (see scheduleDestroy)
  *
  * @example
  *
@@ -76,10 +89,14 @@ export function _useInstanceMst$<T extends IStateTreeNode, IFDB extends IFDBFn>(
     const [store] = useState(initFn)
 
     useEffect(() => {
-        /**
-         *
-         */
+        cancelPendingDestroy(store)
 
+        return () => {
+            scheduleDestroy(store)
+        }
+    }, [store])
+
+    useEffect(() => {
         if (inspectable || asma_debug) {
             setMobxDevTools(store, mobxDevtoolsMst)
         }
@@ -99,7 +116,11 @@ export function _useInstanceMst$<T extends IStateTreeNode, IFDB extends IFDBFn>(
             })
         }
 
-        if (do_not_persist) return
+        if (do_not_persist) {
+            return () => {
+                dispose?.()
+            }
+        }
 
         const unregister = initPersist({
             initIDBListenersOnMstSn,
@@ -129,6 +150,44 @@ export function _useInstanceMst$<T extends IStateTreeNode, IFDB extends IFDBFn>(
         store,
     ])
     return store
+}
+
+const pendingDestroys = new WeakMap<IStateTreeNode, ReturnType<typeof setTimeout>>()
+
+function cancelPendingDestroy(store: IStateTreeNode): void {
+    const timer = pendingDestroys.get(store)
+
+    if (timer === undefined) return
+
+    clearTimeout(timer)
+    pendingDestroys.delete(store)
+}
+
+/**
+ * Destroys the store once its component is gone.
+ *
+ * A dropped store is usually just garbage-collected, but not when something longer-lived still
+ * points at it: a `types.safeReference` (or a reference with `onInvalidated`) registers hooks on its
+ * target, and when that target outlives the store, those hooks keep the whole store in memory.
+ * `destroy` removes them.
+ *
+ * The destroy waits for a timer so that an effect re-run or React's development double mount, which
+ * clean up and mount the same store again in one commit, cancel it instead of destroying a live
+ * store. Only a root that is still alive is destroyed; a store that is part of another tree belongs
+ * to that tree.
+ */
+function scheduleDestroy(store: IStateTreeNode): void {
+    cancelPendingDestroy(store)
+
+    const timer = setTimeout(() => {
+        pendingDestroys.delete(store)
+
+        if (isAlive(store) && isRoot(store)) {
+            destroy(store)
+        }
+    }, 0)
+
+    pendingDestroys.set(store, timer)
 }
 
 function initPersist<T extends IStateTreeNode>(props: {
