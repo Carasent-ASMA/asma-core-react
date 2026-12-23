@@ -9,6 +9,11 @@ Supports React 18.3.1 and React 19, with `asma-core-helpers >=0.6.2 <1`,
 `asma-types >=2.0.54 <3`, and `history ^5.3.0`. The `_useUserContext` hook restores
 the legacy ME/RECIPIENT URL-context integration needed by migrating apps.
 
+A store from `_useInstanceMst$` is destroyed when its component unmounts. Write its async actions with
+`flowWhileAlive(self, function* () { … })` instead of MST's `flow`: a flow still waiting for a request when the store
+dies is then dropped, instead of writing to the dead store (MST's "no longer part of a state tree" warning, then
+`Cannot read properties of undefined (reading 'addNodeToCache')`).
+
 Validate changes with `pnpm install --ignore-workspace --frozen-lockfile` and
 `pnpm build`. Merge through the ASMA PR workflow. A push to `master` runs
 `.github/workflows/publish.yml`, which builds the package, derives the next
