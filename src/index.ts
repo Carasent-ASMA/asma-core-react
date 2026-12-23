@@ -1,6 +1,7 @@
 export * from './helpers/cn.js'
 export * from './helpers/createAuthStore.js'
 export * from './helpers/CreateInjectableContext.js'
+export * from './helpers/flowWhileAlive.js'
 export * from './helpers/lazyWithRetries.js'
 
 export * from './hooks/_useInstanceMst$.js'
