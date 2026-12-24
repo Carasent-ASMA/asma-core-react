@@ -1,5 +1,8 @@
 import { flow, isAlive, type IAnyStateTreeNode } from 'mobx-state-tree'
 
+/** MST's own `FlowReturn`, which the package does not export. */
+type FlowReturn<R> = R extends Promise<infer T> ? T : R
+
 /**
  * MST's `flow`, stopped once `target` is no longer alive.
  *
@@ -15,6 +18,11 @@ import { flow, isAlive, type IAnyStateTreeNode } from 'mobx-state-tree'
  *
  * An abandoned generator does not run its `finally` blocks; whatever they would reset belongs to the dead store.
  *
+ * Typed exactly like MST's `flow` (`Args extends any[]`, yielded values `any`, `Promise<FlowReturn<R>>`), so replacing
+ * `flow(function* …)` with `flowWhileAlive(self, function* …)` needs no other change. The promise is typed as the
+ * generator's result, but resolves `undefined` once `target` has died: a caller still running after its store is gone
+ * must not read the result blindly.
+ *
  * @param target the node the flow writes to, usually `self`; a flow on a child store stops when that child is replaced
  * @param generator the flow body, as for `flow`
  * @returns the flow, resolving to the generator's value, or to `undefined` when `target` died on the way
@@ -27,11 +35,12 @@ import { flow, isAlive, type IAnyStateTreeNode } from 'mobx-state-tree'
  *          }),
  *      }))
  */
-export function flowWhileAlive<Args extends unknown[], R>(
+/* eslint-disable @typescript-eslint/no-explicit-any -- the same `any`s as MST's `flow`, so this is a drop-in replacement */
+export function flowWhileAlive<R, Args extends any[]>(
     target: IAnyStateTreeNode,
-    generator: (...args: Args) => Generator<PromiseLike<unknown>, R, unknown>,
-): (...args: Args) => Promise<R | undefined> {
-    return flow(function* whileAlive(...args: Args): Generator<PromiseLike<unknown>, R | undefined, unknown> {
+    generator: (...args: Args) => Generator<PromiseLike<any>, R, any>,
+): (...args: Args) => Promise<FlowReturn<R>> {
+    return flow(function* whileAlive(...args: Args): Generator<PromiseLike<any>, R | undefined, any> {
         if (!isAlive(target)) return undefined
 
         const steps = generator(...args)
@@ -52,5 +61,6 @@ export function flowWhileAlive<Args extends unknown[], R>(
         }
 
         return step.value
-    }) as (...args: Args) => Promise<R | undefined>
+    }) as (...args: Args) => Promise<FlowReturn<R>>
 }
+/* eslint-enable @typescript-eslint/no-explicit-any */

@@ -157,6 +157,23 @@ describe('flowWhileAlive', () => {
         expect(warn).not.toHaveBeenCalled()
     })
 
+    // Typed like MST's `flow`: replacing `flow(function* …)` needs no other change. Each line below fails `tsc` with a
+    // signature that types the result `R | undefined`, yielded values `unknown` or `Args` as `unknown[]`.
+    it('is typed exactly like flow, so it replaces it without other changes', async () => {
+        const Counter = types.model('Counter', { n: 0 }).actions((self) => ({
+            bump: flowWhileAlive(self, function* (by = 1) {
+                const step: number = yield Promise.resolve(by)
+                self.n += step
+                return self.n
+            }),
+        }))
+        const counter = Counter.create()
+
+        const n: number = await counter.bump(2)
+
+        expect(n).toBe(2)
+    })
+
     // MST itself warns about calling an action on a dead store; the body must not run.
     it('does not run its body on a store that is already destroyed', async () => {
         const store = WidgetStore.create()
