@@ -13,6 +13,7 @@ A store from `_useInstanceMst$` is destroyed when its component unmounts. Write 
 `flowWhileAlive(self, function* () { … })` instead of MST's `flow`: a flow still waiting for a request when the store
 dies is then dropped, instead of writing to the dead store (MST's "no longer part of a state tree" warning, then
 `Cannot read properties of undefined (reading 'addNodeToCache')`).
+It is typed exactly like `flow`, so the swap needs no other change; the result is `undefined` once the store died.
 Import it from the `asma-core-react/flowWhileAlive` subpath: it loads only the helper and mobx-state-tree, so a store's
 unit test can run without a DOM (the package root also loads hooks that read `window` and `localStorage`).
 
